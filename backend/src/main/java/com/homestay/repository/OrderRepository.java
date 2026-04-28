@@ -1,17 +1,25 @@
 package com.homestay.repository;
 
-import com.homestay.entity.User;
+import com.homestay.entity.Order;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
-import java.util.Optional;
+import java.util.List;
 
 @Repository
-public interface UserRepository extends JpaRepository<User, Long> {
+public interface OrderRepository extends JpaRepository<Order, Long> {
     
-    Optional<User> findByUsername(String username);
+    Page<Order> findByUserId(Long userId, Pageable pageable);
     
-    boolean existsByUsername(String username);
+    Page<Order> findByHostId(Long hostId, Pageable pageable);
     
-    boolean existsByPhone(String phone);
+    Page<Order> findByUserIdAndStatus(Long userId, Order.OrderStatus status, Pageable pageable);
+    
+    Page<Order> findByHostIdAndStatus(Long hostId, Order.OrderStatus status, Pageable pageable);
+    
+    @Query("SELECT o FROM Order o WHERE o.roomId = :roomId AND o.status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')")
+    List<Order> findActiveOrdersByRoomId(Long roomId);
 }

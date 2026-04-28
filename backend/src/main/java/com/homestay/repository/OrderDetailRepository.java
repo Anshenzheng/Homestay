@@ -1,17 +1,13 @@
 package com.homestay.repository;
 
-import com.homestay.entity.User;
+import com.homestay.entity.OrderDetail;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import java.util.Optional;
+import java.util.List;
 
 @Repository
-public interface UserRepository extends JpaRepository<User, Long> {
+public interface OrderDetailRepository extends JpaRepository<OrderDetail, Long> {
     
-    Optional<User> findByUsername(String username);
-    
-    boolean existsByUsername(String username);
-    
-    boolean existsByPhone(String phone);
+    List<OrderDetail> findByOrderId(Long orderId);
 }

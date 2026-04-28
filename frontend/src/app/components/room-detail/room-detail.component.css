@@ -1,0 +1,195 @@
+<div class="room-detail-container">
+  <div class="container" *ngIf="!loading && room">
+    <div class="room-header">
+      <button class="btn-back" (click)="router.navigate(['/rooms'])">
+        ← 返回列表
+      </button>
+      <h1 class="room-title">{{ room.name }}</h1>
+      <p class="room-location">
+        <span class="location-icon">📍</span>
+        {{ room.city }} · {{ room.address }}
+      </p>
+    </div>
+
+    <div class="room-content">
+      <div class="room-main">
+        <!-- Images -->
+        <div class="room-images">
+          <div class="main-image">
+            <img [src]="room.mainImage || 'assets/default-room.jpg'" 
+                 [alt]="room.name"
+                 (error)="$event.target.src = 'assets/default-room.jpg'">
+          </div>
+          <div *ngIf="room.images && room.images.length > 0" class="image-thumbs">
+            <img *ngFor="let img of room.images | slice:0:4" 
+                 [src]="img" 
+                 class="thumb-image"
+                 (error)="$event.target.src = 'assets/default-room.jpg'">
+          </div>
+        </div>
+
+        <!-- Description -->
+        <div class="room-section">
+          <h2 class="section-title">房型介绍</h2>
+          <p class="room-description">{{ room.description || '暂无介绍' }}</p>
+        </div>
+
+        <!-- Features -->
+        <div class="room-section">
+          <h2 class="section-title">房源特色</h2>
+          <div class="features-grid">
+            <div class="feature-item">
+              <span class="feature-icon">🛏️</span>
+              <span class="feature-text">{{ room.bedCount }} 张床</span>
+            </div>
+            <div class="feature-item">
+              <span class="feature-icon">🛁</span>
+              <span class="feature-text">{{ room.bathroomCount }} 间卫浴</span>
+            </div>
+            <div class="feature-item">
+              <span class="feature-icon">👥</span>
+              <span class="feature-text">可住 {{ room.maxGuests }} 人</span>
+            </div>
+            <div class="feature-item" *ngIf="room.area">
+              <span class="feature-icon">📐</span>
+              <span class="feature-text">{{ room.area }} 平方米</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Amenities -->
+        <div class="room-section" *ngIf="room.amenities && room.amenities.length > 0">
+          <h2 class="section-title">设施服务</h2>
+          <div class="amenities-grid">
+            <div *ngFor="let amenity of room.amenities" class="amenity-item">
+              <span class="amenity-check">✓</span>
+              <span>{{ amenity }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Calendar for booking -->
+        <div class="room-section" *ngIf="isLoggedIn()">
+          <h2 class="section-title">选择日期预订</h2>
+          <p class="section-desc">点击选择入住和离店日期</p>
+          
+          <div class="booking-summary" *ngIf="selectedStart && selectedEnd">
+            <div class="summary-item">
+              <span class="summary-label">入住日期</span>
+              <span class="summary-value">{{ selectedStart }}</span>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">离店日期</span>
+              <span class="summary-value">{{ selectedEnd }}</span>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">共</span>
+              <span class="summary-value">{{ nights }} 晚</span>
+            </div>
+            <div class="summary-item total">
+              <span class="summary-label">总价</span>
+              <span class="summary-value price">¥{{ totalPrice }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Booking Form -->
+        <div class="room-section" *ngIf="isLoggedIn() && selectedStart && selectedEnd">
+          <h2 class="section-title">预订信息</h2>
+          <form [formGroup]="bookingForm" (ngSubmit)="onSubmit()" class="booking-form">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">入住人数 *</label>
+                <select formControlName="guestCount" class="form-select">
+                  <option *ngFor="let i of getGuestOptions()" [value]="i">
+                    {{ i }} 人
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">入住人姓名 *</label>
+                <input type="text" formControlName="guestName" class="form-input" placeholder="请输入真实姓名">
+              </div>
+              <div class="form-group">
+                <label class="form-label">联系电话 *</label>
+                <input type="tel" formControlName="guestPhone" class="form-input" placeholder="请输入手机号">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">特殊需求（选填）</label>
+              <textarea formControlName="specialRequests" class="form-textarea" rows="3" placeholder="如有特殊需求请在此说明"></textarea>
+            </div>
+
+            <div *ngIf="error" class="alert alert-error">
+              {{ error }}
+            </div>
+
+            <div *ngIf="bookingSuccess" class="alert alert-success">
+              预订成功！即将跳转到订单页面...
+            </div>
+
+            <button type="submit" 
+                    [disabled]="bookingLoading || bookingForm.invalid || !selectedStart || !selectedEnd"
+                    class="btn-primary btn-large btn-full">
+              <span *ngIf="!bookingLoading">确认预订 - ¥{{ totalPrice }}</span>
+              <span *ngIf="bookingLoading">提交中...</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Login prompt -->
+        <div class="room-section" *ngIf="!isLoggedIn()">
+          <div class="login-prompt">
+            <p>登录后可查看房态并预订</p>
+            <button class="btn-primary" (click)="goToLogin()">
+              立即登录
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sidebar -->
+      <div class="room-sidebar">
+        <div class="price-card">
+          <div class="price-header">
+            <span class="price-value">¥{{ room.price }}</span>
+            <span class="price-unit">/晚</span>
+          </div>
+          <div *ngIf="room.originalPrice && room.originalPrice > room.price" class="price-discount">
+            <span class="original-price">¥{{ room.originalPrice }}</span>
+            <span class="discount-badge">优惠</span>
+          </div>
+          <div class="price-info">
+            <div class="info-item">
+              <span>入住时间</span>
+              <span>{{ room.checkInTime || '14:00' }}</span>
+            </div>
+            <div class="info-item">
+              <span>离店时间</span>
+              <span>{{ room.checkOutTime || '12:00' }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div *ngIf="loading" class="loading-container">
+    <div class="loading-spinner"></div>
+    <p>加载中...</p>
+  </div>
+
+  <!-- Error -->
+  <div *ngIf="error && !loading" class="error-state">
+    <div class="error-icon">😔</div>
+    <p>{{ error }}</p>
+    <button class="btn-outline" (click)="router.navigate(['/rooms'])">
+      返回列表
+    </button>
+  </div>
+</div>

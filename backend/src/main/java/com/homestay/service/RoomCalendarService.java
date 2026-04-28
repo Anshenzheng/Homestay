@@ -3,132 +3,206 @@ package com.homestay.service;
 import com.homestay.dto.*;
 import com.homestay.entity.*;
 import com.homestay.repository.*;
-import com.homestay.security.JwtTokenUtil;
-import com.homestay.security.UserDetailsServiceImpl;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
-public class UserService {
+public class RoomCalendarService {
 
     @Autowired
-    private UserRepository userRepository;
+    private RoomCalendarRepository roomCalendarRepository;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
+    private RoomRepository roomRepository;
 
     @Autowired
-    private AuthenticationManager authenticationManager;
+    private UserService userService;
 
-    @Autowired
-    private UserDetailsServiceImpl userDetailsService;
+    public ApiResponse<List<CalendarDayDTO>> getCalendar(Long roomId, LocalDate startDate, LocalDate endDate) {
+        if (startDate == null) {
+            startDate = LocalDate.now();
+        }
+        if (endDate == null) {
+            endDate = startDate.plusMonths(2);
+        }
+        
+        List<RoomCalendar> calendars = roomCalendarRepository.findByRoomIdAndDateBetween(roomId, startDate, endDate);
+        
+        if (calendars.isEmpty()) {
+            Optional<Room> roomOpt = roomRepository.findById(roomId);
+            if (roomOpt.isEmpty()) {
+                return ApiResponse.error("房型不存在");
+            }
+            Room room = roomOpt.get();
+            
+            List<CalendarDayDTO> dtoList = new ArrayList<>();
+            for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+                CalendarDayDTO dto = new CalendarDayDTO();
+                dto.setDate(date);
+                dto.setPrice(room.getPrice());
+                dto.setAvailable(true);
+                dto.setBooked(false);
+                dtoList.add(dto);
+            }
+            return ApiResponse.success(dtoList);
+        }
+        
+        List<CalendarDayDTO> dtoList = calendars.stream()
+            .map(this::convertToDTO)
+            .collect(Collectors.toList());
+        
+        return ApiResponse.success(dtoList);
+    }
 
-    @Autowired
-    private JwtTokenUtil jwtTokenUtil;
+    public ApiResponse<BigDecimal> calculatePrice(Long roomId, LocalDate checkInDate, LocalDate checkOutDate) {
+        if (checkInDate.isBefore(LocalDate.now())) {
+            return ApiResponse.error("入住日期不能早于今天");
+        }
+        if (!checkOutDate.isAfter(checkInDate)) {
+            return ApiResponse.error("离店日期必须晚于入住日期");
+        }
+        
+        if (roomCalendarRepository.hasBookedDates(roomId, checkInDate, checkOutDate)) {
+            return ApiResponse.error("所选日期已有预订");
+        }
+        
+        List<RoomCalendar> calendars = roomCalendarRepository.findByRoomIdAndDateBetween(roomId, checkInDate, checkOutDate.minusDays(1));
+        
+        BigDecimal totalPrice = BigDecimal.ZERO;
+        for (RoomCalendar cal : calendars) {
+            if (!cal.getAvailable() || cal.getBooked()) {
+                return ApiResponse.error("所选日期中有不可预订的日期");
+            }
+            totalPrice = totalPrice.add(cal.getPrice());
+        }
+        
+        if (calendars.isEmpty()) {
+            Optional<Room> roomOpt = roomRepository.findById(roomId);
+            if (roomOpt.isPresent()) {
+                Room room = roomOpt.get();
+                long nights = ChronoUnit.DAYS.between(checkInDate, checkOutDate);
+                totalPrice = room.getPrice().multiply(BigDecimal.valueOf(nights));
+            }
+        }
+        
+        return ApiResponse.success(totalPrice);
+    }
 
     @Transactional
-    public ApiResponse register(RegisterRequest request) {
-        if (userRepository.existsByUsername(request.getUsername())) {
-            return ApiResponse.error("用户名已存在");
+    public ApiResponse<CalendarDayDTO> updateCalendarDay(Long roomId, LocalDate date, Boolean available, BigDecimal price) {
+        User currentUser = userService.getCurrentUserEntity();
+        if (currentUser == null) {
+            return ApiResponse.error("请先登录");
         }
-        if (userRepository.existsByPhone(request.getPhone())) {
-            return ApiResponse.error("手机号已被注册");
+        if (currentUser.getRole() != User.UserRole.HOST) {
+            return ApiResponse.error("只有运营人员才能管理房态");
         }
-
-        User user = new User();
-        user.setUsername(request.getUsername());
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setRealName(request.getRealName());
-        user.setPhone(request.getPhone());
-        user.setEmail(request.getEmail());
-        user.setRole(User.UserRole.valueOf(request.getRole()));
-        user.setStatus(1);
-
-        userRepository.save(user);
-        return ApiResponse.success("注册成功", convertToDTO(user));
+        
+        Optional<Room> roomOpt = roomRepository.findById(roomId);
+        if (roomOpt.isEmpty()) {
+            return ApiResponse.error("房型不存在");
+        }
+        
+        Room room = roomOpt.get();
+        if (!room.getHostId().equals(currentUser.getId())) {
+            return ApiResponse.error("只能管理自己的房型");
+        }
+        
+        Optional<RoomCalendar> calendarOpt = roomCalendarRepository.findByRoomIdAndDate(roomId, date);
+        RoomCalendar calendar;
+        
+        if (calendarOpt.isPresent()) {
+            calendar = calendarOpt.get();
+        } else {
+            calendar = new RoomCalendar();
+            calendar.setRoomId(roomId);
+            calendar.setDate(date);
+            calendar.setPrice(room.getPrice());
+            calendar.setAvailable(true);
+            calendar.setBooked(false);
+        }
+        
+        if (calendar.getBooked()) {
+            return ApiResponse.error("该日期已被预订，无法修改");
+        }
+        
+        if (available != null) {
+            calendar.setAvailable(available);
+        }
+        if (price != null) {
+            calendar.setPrice(price);
+        }
+        
+        calendar = roomCalendarRepository.save(calendar);
+        return ApiResponse.success(convertToDTO(calendar));
     }
 
-    public ApiResponse login(LoginRequest request) {
-        try {
-            Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
-            );
-
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-            UserDetails userDetails = (UserDetails) authentication.getPrincipal();
-            String token = jwtTokenUtil.generateToken(userDetails);
-
-            User user = userRepository.findByUsername(request.getUsername()).orElse(null);
-            if (user == null || user.getStatus() == 0) {
-                return ApiResponse.error("用户已被禁用");
+    @Transactional
+    public ApiResponse<Void> batchUpdateCalendar(Long roomId, LocalDate startDate, LocalDate endDate, Boolean available, BigDecimal price) {
+        User currentUser = userService.getCurrentUserEntity();
+        if (currentUser == null) {
+            return ApiResponse.error("请先登录");
+        }
+        if (currentUser.getRole() != User.UserRole.HOST) {
+            return ApiResponse.error("只有运营人员才能管理房态");
+        }
+        
+        Optional<Room> roomOpt = roomRepository.findById(roomId);
+        if (roomOpt.isEmpty()) {
+            return ApiResponse.error("房型不存在");
+        }
+        
+        Room room = roomOpt.get();
+        if (!room.getHostId().equals(currentUser.getId())) {
+            return ApiResponse.error("只能管理自己的房型");
+        }
+        
+        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+            Optional<RoomCalendar> calendarOpt = roomCalendarRepository.findByRoomIdAndDate(roomId, date);
+            RoomCalendar calendar;
+            
+            if (calendarOpt.isPresent()) {
+                calendar = calendarOpt.get();
+                if (calendar.getBooked()) {
+                    continue;
+                }
+            } else {
+                calendar = new RoomCalendar();
+                calendar.setRoomId(roomId);
+                calendar.setDate(date);
+                calendar.setPrice(room.getPrice());
+                calendar.setAvailable(true);
+                calendar.setBooked(false);
             }
-
-            JwtResponse response = new JwtResponse(
-                token,
-                user.getId(),
-                user.getUsername(),
-                user.getRealName(),
-                user.getPhone(),
-                user.getRole().name()
-            );
-
-            return ApiResponse.success("登录成功", response);
-        } catch (Exception e) {
-            return ApiResponse.error("用户名或密码错误");
+            
+            if (available != null) {
+                calendar.setAvailable(available);
+            }
+            if (price != null) {
+                calendar.setPrice(price);
+            }
+            
+            roomCalendarRepository.save(calendar);
         }
+        
+        return ApiResponse.success(null);
     }
 
-    public ApiResponse getCurrentUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || authentication.getPrincipal().equals("anonymousUser")) {
-            return ApiResponse.error("未登录");
-        }
-        String username = authentication.getName();
-        User user = userRepository.findByUsername(username).orElse(null);
-        if (user == null) {
-            return ApiResponse.error("用户不存在");
-        }
-        return ApiResponse.success(convertToDTO(user));
-    }
-
-    public User getCurrentUserEntity() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || authentication.getPrincipal().equals("anonymousUser")) {
-            return null;
-        }
-        String username = authentication.getName();
-        return userRepository.findByUsername(username).orElse(null);
-    }
-
-    private UserDTO convertToDTO(User user) {
-        UserDTO dto = new UserDTO();
-        dto.setId(user.getId());
-        dto.setUsername(user.getUsername());
-        dto.setRealName(user.getRealName());
-        dto.setPhone(user.getPhone());
-        dto.setEmail(user.getEmail());
-        dto.setRole(user.getRole().name());
-        dto.setAvatar(user.getAvatar());
+    private CalendarDayDTO convertToDTO(RoomCalendar calendar) {
+        CalendarDayDTO dto = new CalendarDayDTO();
+        dto.setDate(calendar.getDate());
+        dto.setPrice(calendar.getPrice());
+        dto.setAvailable(calendar.getAvailable());
+        dto.setBooked(calendar.getBooked());
         return dto;
     }
 }

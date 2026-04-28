@@ -16,17 +16,17 @@ public class AuthController {
     private UserService userService;
 
     @PostMapping("/register")
-    public ApiResponse register(@Valid @RequestBody RegisterRequest request) {
+    public ApiResponse<UserDTO> register(@Valid @RequestBody RegisterRequest request) {
         return userService.register(request);
     }
 
     @PostMapping("/login")
-    public ApiResponse login(@Valid @RequestBody LoginRequest request) {
+    public ApiResponse<JwtResponse> login(@Valid @RequestBody LoginRequest request) {
         return userService.login(request);
     }
 
     @GetMapping("/me")
-    public ApiResponse getCurrentUser() {
+    public ApiResponse<UserDTO> getCurrentUser() {
         return userService.getCurrentUser();
     }
 }

@@ -1,32 +1,38 @@
-package com.homestay.controller;
+package com.homestay.exception;
 
-import com.homestay.dto.*;
-import com.homestay.service.*;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.*;
+import com.homestay.dto.ApiResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import javax.validation.Valid;
+import java.util.HashMap;
+import java.util.Map;
 
-@RestController
-@RequestMapping("/api/auth")
-@CrossOrigin(origins = "*")
-public class AuthController {
+@RestControllerAdvice
+public class GlobalExceptionHandler {
 
-    @Autowired
-    private UserService userService;
-
-    @PostMapping("/register")
-    public ApiResponse register(@Valid @RequestBody RegisterRequest request) {
-        return userService.register(request);
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Map<String, String>>> handleValidationExceptions(
+            MethodArgumentNotValidException ex) {
+        Map<String, String> errors = new HashMap<>();
+        ex.getBindingResult().getAllErrors().forEach((error) -> {
+            String fieldName = ((FieldError) error).getField();
+            String errorMessage = error.getDefaultMessage();
+            errors.put(fieldName, errorMessage);
+        });
+        
+        ApiResponse<Map<String, String>> response = ApiResponse.error("参数验证失败");
+        response.setData(errors);
+        return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
     }
 
-    @PostMapping("/login")
-    public ApiResponse login(@Valid @RequestBody LoginRequest request) {
-        return userService.login(request);
-    }
-
-    @GetMapping("/me")
-    public ApiResponse getCurrentUser() {
-        return userService.getCurrentUser();
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleAllExceptions(Exception ex) {
+        ex.printStackTrace();
+        ApiResponse<Void> response = ApiResponse.error("服务器内部错误: " + ex.getMessage());
+        return new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 }

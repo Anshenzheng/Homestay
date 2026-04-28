@@ -1,0 +1,104 @@
+<div class="room-list-container">
+  <div class="container">
+    <!-- Search Section -->
+    <div class="search-section">
+      <h1 class="page-title">探索优质民宿</h1>
+      <p class="page-subtitle">发现全国各地的特色房源</p>
+      
+      <div class="search-box">
+        <form [formGroup]="searchForm">
+          <div class="search-input-group">
+            <span class="search-icon">📍</span>
+            <input type="text" 
+                   formControlName="city" 
+                   placeholder="搜索城市（如：北京、上海、三亚）"
+                   class="search-input">
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Rooms Grid -->
+    <div class="rooms-section">
+      <div *ngIf="loading" class="loading-container">
+        <div class="loading-spinner"></div>
+        <p>加载中...</p>
+      </div>
+
+      <div *ngIf="!loading && rooms.length === 0" class="empty-state">
+        <div class="empty-icon">🏡</div>
+        <p>暂无房源，敬请期待</p>
+        <button class="btn-outline" (click)="goToPage(0)">
+          刷新页面
+        </button>
+      </div>
+
+      <div *ngIf="!loading && rooms.length > 0" class="rooms-grid">
+        <div *ngFor="let room of rooms" 
+             class="room-card" 
+             (click)="viewRoom(room.id)">
+          <div class="room-image">
+            <img [src]="room.mainImage || 'assets/default-room.jpg'" 
+                 [alt]="room.name"
+                 (error)="$event.target.src = 'assets/default-room.jpg'">
+            <div class="room-price">
+              <span class="price-value">¥{{ room.price }}</span>
+              <span class="price-unit">/晚</span>
+            </div>
+            <div *ngIf="room.originalPrice && room.originalPrice > room.price" class="room-discount">
+              优惠
+            </div>
+          </div>
+          <div class="room-info">
+            <h3 class="room-name">{{ room.name }}</h3>
+            <p class="room-location">
+              <span class="location-icon">📍</span>
+              {{ room.city }} · {{ room.address | slice:0:30 }}
+            </p>
+            <div class="room-features">
+              <span class="feature-tag">🛏️ {{ room.bedCount }}床</span>
+              <span class="feature-tag">🛁 {{ room.bathroomCount }}卫</span>
+              <span class="feature-tag">👥 可住{{ room.maxGuests }}人</span>
+            </div>
+            <div *ngIf="room.amenities && room.amenities.length > 0" class="room-amenities">
+              <span class="amenity-item" *ngFor="let amenity of room.amenities | slice:0:4">
+                {{ amenity }}
+              </span>
+              <span *ngIf="room.amenities.length > 4" class="amenity-more">
+                +{{ room.amenities.length - 4 }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pagination -->
+      <div *ngIf="totalPages > 1" class="pagination">
+        <button class="page-btn" 
+                [disabled]="page === 0"
+                (click)="prevPage()">
+          ← 上一页
+        </button>
+        
+        <div class="page-numbers">
+          <button *ngFor="let p of getPageNumbers()" 
+                  class="page-number"
+                  [class.active]="p === page"
+                  (click)="goToPage(p)">
+            {{ p + 1 }}
+          </button>
+        </div>
+        
+        <button class="page-btn" 
+                [disabled]="page >= totalPages - 1"
+                (click)="nextPage()">
+          下一页 →
+        </button>
+      </div>
+
+      <div *ngIf="totalElements > 0" class="result-info">
+        共 {{ totalElements }} 套房源
+      </div>
+    </div>
+  </div>
+</div>

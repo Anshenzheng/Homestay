@@ -1,31 +1,35 @@
 package com.homestay.dto;
 
 import lombok.Data;
-import com.homestay.entity.Room;
 import java.math.BigDecimal;
-import java.util.List;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Data
-public class RoomDTO {
+public class OrderDTO {
     private Long id;
+    private String orderNo;
+    private Long userId;
+    private String userName;
     private Long hostId;
-    private String hostName;
-    private String name;
-    private String description;
-    private BigDecimal price;
-    private BigDecimal originalPrice;
-    private Integer maxGuests;
-    private Integer bedCount;
-    private Integer bathroomCount;
-    private Integer area;
-    private String floor;
-    private String address;
-    private String city;
-    private List<String> amenities;
-    private List<String> images;
-    private String mainImage;
-    private Room.RoomStatus status;
-    private String checkInTime;
-    private String checkOutTime;
-    private String cancellationPolicy;
+    private Long roomId;
+    private String roomName;
+    private String roomImage;
+    private LocalDate checkInDate;
+    private LocalDate checkOutDate;
+    private Integer guestCount;
+    private Integer nights;
+    private BigDecimal totalPrice;
+    private BigDecimal dailyPrice;
+    private String guestName;
+    private String guestPhone;
+    private String specialRequests;
+    private String status;
+    private String cancelReason;
+    private String cancelledBy;
+    private LocalDateTime cancelledAt;
+    private LocalDateTime confirmedAt;
+    private LocalDateTime checkedInAt;
+    private LocalDateTime completedAt;
+    private LocalDateTime createdAt;
 }
