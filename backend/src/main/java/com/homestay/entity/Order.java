@@ -3,73 +3,78 @@ package com.homestay.entity;
 import javax.persistence.*;
 import lombok.Data;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 
 @Data
 @Entity
-@Table(name = "rooms")
-public class Room {
+@Table(name = "orders")
+public class Order {
     
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     
+    @Column(name = "order_no", nullable = false, unique = true, length = 50)
+    private String orderNo;
+    
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
+    
     @Column(name = "host_id", nullable = false)
     private Long hostId;
     
-    @Column(nullable = false, length = 200)
-    private String name;
+    @Column(name = "room_id", nullable = false)
+    private Long roomId;
     
-    @Column(columnDefinition = "TEXT")
-    private String description;
+    @Column(name = "check_in_date", nullable = false)
+    private LocalDate checkInDate;
     
-    @Column(nullable = false, precision = 10, scale = 2)
-    private BigDecimal price;
+    @Column(name = "check_out_date", nullable = false)
+    private LocalDate checkOutDate;
     
-    @Column(name = "original_price", precision = 10, scale = 2)
-    private BigDecimal originalPrice;
+    @Column(name = "guest_count", nullable = false)
+    private Integer guestCount = 2;
     
-    @Column(name = "max_guests", nullable = false)
-    private Integer maxGuests = 2;
+    @Column(nullable = false)
+    private Integer nights = 1;
     
-    @Column(name = "bed_count", nullable = false)
-    private Integer bedCount = 1;
+    @Column(name = "total_price", nullable = false, precision = 10, scale = 2)
+    private BigDecimal totalPrice;
     
-    @Column(name = "bathroom_count", nullable = false)
-    private Integer bathroomCount = 1;
+    @Column(name = "daily_price", nullable = false, precision = 10, scale = 2)
+    private BigDecimal dailyPrice;
     
-    private Integer area;
+    @Column(name = "guest_name", nullable = false, length = 100)
+    private String guestName;
     
-    @Column(length = 50)
-    private String floor;
+    @Column(name = "guest_phone", nullable = false, length = 20)
+    private String guestPhone;
     
-    @Column(nullable = false, length = 500)
-    private String address;
-    
-    @Column(nullable = false, length = 100)
-    private String city;
-    
-    @Column(columnDefinition = "TEXT")
-    private String amenities;
-    
-    @Column(columnDefinition = "TEXT")
-    private String images;
-    
-    @Column(name = "main_image", length = 500)
-    private String mainImage;
-    
-    @Column(name = "check_in_time")
-    private LocalTime checkInTime = LocalTime.of(14, 0);
-    
-    @Column(name = "check_out_time")
-    private LocalTime checkOutTime = LocalTime.of(12, 0);
-    
-    @Column(name = "cancellation_policy", columnDefinition = "TEXT")
-    private String cancellationPolicy;
+    @Column(name = "special_requests", columnDefinition = "TEXT")
+    private String specialRequests;
     
     @Enumerated(EnumType.STRING)
-    private RoomStatus status = RoomStatus.ACTIVE;
+    private OrderStatus status = OrderStatus.PENDING;
+    
+    @Column(name = "cancel_reason", columnDefinition = "TEXT")
+    private String cancelReason;
+    
+    @Column(name = "cancelled_by")
+    @Enumerated(EnumType.STRING)
+    private CancelledBy cancelledBy;
+    
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+    
+    @Column(name = "confirmed_at")
+    private LocalDateTime confirmedAt;
+    
+    @Column(name = "checked_in_at")
+    private LocalDateTime checkedInAt;
+    
+    @Column(name = "completed_at")
+    private LocalDateTime completedAt;
     
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -88,7 +93,11 @@ public class Room {
         updatedAt = LocalDateTime.now();
     }
     
-    public enum RoomStatus {
-        ACTIVE, INACTIVE, SOLD_OUT
+    public enum OrderStatus {
+        PENDING, CONFIRMED, CHECKED_IN, COMPLETED, CANCELLED
+    }
+    
+    public enum CancelledBy {
+        USER, HOST
     }
 }

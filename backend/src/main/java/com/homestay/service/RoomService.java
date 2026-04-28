@@ -1,134 +1,272 @@
 package com.homestay.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.homestay.dto.*;
 import com.homestay.entity.*;
 import com.homestay.repository.*;
-import com.homestay.security.JwtTokenUtil;
-import com.homestay.security.UserDetailsServiceImpl;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
-public class UserService {
+public class RoomService {
+
+    @Autowired
+    private RoomRepository roomRepository;
+
+    @Autowired
+    private RoomCalendarRepository roomCalendarRepository;
 
     @Autowired
     private UserRepository userRepository;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
+    private UserService userService;
 
     @Autowired
-    private AuthenticationManager authenticationManager;
+    private ObjectMapper objectMapper;
 
-    @Autowired
-    private UserDetailsServiceImpl userDetailsService;
+    public ApiResponse<PageResult<RoomDTO>> getPublicRooms(String city, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Page<Room> rooms;
+        
+        if (city != null && !city.isEmpty()) {
+            rooms = roomRepository.searchRooms(city, pageable);
+        } else {
+            rooms = roomRepository.findByStatus(Room.RoomStatus.ACTIVE, pageable);
+        }
+        
+        List<RoomDTO> roomDTOs = rooms.getContent().stream()
+            .map(this::convertToDTO)
+            .collect(Collectors.toList());
+        
+        PageResult<RoomDTO> result = new PageResult<>(
+            roomDTOs,
+            rooms.getNumber(),
+            rooms.getSize(),
+            rooms.getTotalElements(),
+            rooms.getTotalPages()
+        );
+        
+        return ApiResponse.success(result);
+    }
 
-    @Autowired
-    private JwtTokenUtil jwtTokenUtil;
+    public ApiResponse<RoomDTO> getRoomById(Long id) {
+        Optional<Room> roomOpt = roomRepository.findById(id);
+        if (roomOpt.isEmpty()) {
+            return ApiResponse.error("房型不存在");
+        }
+        return ApiResponse.success(convertToDTO(roomOpt.get()));
+    }
+
+    public ApiResponse<PageResult<RoomDTO>> getMyRooms(int page, int size) {
+        User currentUser = userService.getCurrentUserEntity();
+        if (currentUser == null) {
+            return ApiResponse.error("请先登录");
+        }
+        if (currentUser.getRole() != User.UserRole.HOST) {
+            return ApiResponse.error("只有运营人员才能管理房型");
+        }
+        
+        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Page<Room> rooms = roomRepository.findByHostId(currentUser.getId(), pageable);
+        
+        List<RoomDTO> roomDTOs = rooms.getContent().stream()
+            .map(this::convertToDTO)
+            .collect(Collectors.toList());
+        
+        PageResult<RoomDTO> result = new PageResult<>(
+            roomDTOs,
+            rooms.getNumber(),
+            rooms.getSize(),
+            rooms.getTotalElements(),
+            rooms.getTotalPages()
+        );
+        
+        return ApiResponse.success(result);
+    }
 
     @Transactional
-    public ApiResponse register(RegisterRequest request) {
-        if (userRepository.existsByUsername(request.getUsername())) {
-            return ApiResponse.error("用户名已存在");
+    public ApiResponse<RoomDTO> createRoom(RoomRequest request) {
+        User currentUser = userService.getCurrentUserEntity();
+        if (currentUser == null) {
+            return ApiResponse.error("请先登录");
         }
-        if (userRepository.existsByPhone(request.getPhone())) {
-            return ApiResponse.error("手机号已被注册");
+        if (currentUser.getRole() != User.UserRole.HOST) {
+            return ApiResponse.error("只有运营人员才能发布房型");
         }
-
-        User user = new User();
-        user.setUsername(request.getUsername());
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setRealName(request.getRealName());
-        user.setPhone(request.getPhone());
-        user.setEmail(request.getEmail());
-        user.setRole(User.UserRole.valueOf(request.getRole()));
-        user.setStatus(1);
-
-        userRepository.save(user);
-        return ApiResponse.success("注册成功", convertToDTO(user));
+        
+        Room room = new Room();
+        room.setHostId(currentUser.getId());
+        updateRoomFromRequest(room, request);
+        room.setStatus(Room.RoomStatus.ACTIVE);
+        
+        room = roomRepository.save(room);
+        
+        initializeCalendar(room);
+        
+        return ApiResponse.success("发布成功", convertToDTO(room));
     }
 
-    public ApiResponse login(LoginRequest request) {
-        try {
-            Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
-            );
+    @Transactional
+    public ApiResponse<RoomDTO> updateRoom(Long id, RoomRequest request) {
+        User currentUser = userService.getCurrentUserEntity();
+        if (currentUser == null) {
+            return ApiResponse.error("请先登录");
+        }
+        
+        Optional<Room> roomOpt = roomRepository.findById(id);
+        if (roomOpt.isEmpty()) {
+            return ApiResponse.error("房型不存在");
+        }
+        
+        Room room = roomOpt.get();
+        if (!room.getHostId().equals(currentUser.getId())) {
+            return ApiResponse.error("只能编辑自己发布的房型");
+        }
+        
+        updateRoomFromRequest(room, request);
+        room = roomRepository.save(room);
+        
+        return ApiResponse.success("更新成功", convertToDTO(room));
+    }
 
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-            UserDetails userDetails = (UserDetails) authentication.getPrincipal();
-            String token = jwtTokenUtil.generateToken(userDetails);
+    @Transactional
+    public ApiResponse<Void> toggleRoomStatus(Long id) {
+        User currentUser = userService.getCurrentUserEntity();
+        if (currentUser == null) {
+            return ApiResponse.error("请先登录");
+        }
+        
+        Optional<Room> roomOpt = roomRepository.findById(id);
+        if (roomOpt.isEmpty()) {
+            return ApiResponse.error("房型不存在");
+        }
+        
+        Room room = roomOpt.get();
+        if (!room.getHostId().equals(currentUser.getId())) {
+            return ApiResponse.error("只能操作自己发布的房型");
+        }
+        
+        if (room.getStatus() == Room.RoomStatus.ACTIVE) {
+            room.setStatus(Room.RoomStatus.INACTIVE);
+        } else if (room.getStatus() == Room.RoomStatus.INACTIVE) {
+            room.setStatus(Room.RoomStatus.ACTIVE);
+        }
+        
+        roomRepository.save(room);
+        return ApiResponse.success(null);
+    }
 
-            User user = userRepository.findByUsername(request.getUsername()).orElse(null);
-            if (user == null || user.getStatus() == 0) {
-                return ApiResponse.error("用户已被禁用");
+    private void updateRoomFromRequest(Room room, RoomRequest request) {
+        room.setName(request.getName());
+        room.setDescription(request.getDescription());
+        room.setPrice(request.getPrice());
+        room.setOriginalPrice(request.getOriginalPrice());
+        room.setMaxGuests(request.getMaxGuests());
+        room.setBedCount(request.getBedCount() != null ? request.getBedCount() : 1);
+        room.setBathroomCount(request.getBathroomCount() != null ? request.getBathroomCount() : 1);
+        room.setArea(request.getArea());
+        room.setFloor(request.getFloor());
+        room.setAddress(request.getAddress());
+        room.setCity(request.getCity());
+        
+        if (request.getAmenities() != null) {
+            try {
+                room.setAmenities(objectMapper.writeValueAsString(request.getAmenities()));
+            } catch (Exception e) {
+                room.setAmenities("[]");
             }
+        }
+        
+        if (request.getImages() != null) {
+            try {
+                room.setImages(objectMapper.writeValueAsString(request.getImages()));
+            } catch (Exception e) {
+                room.setImages("[]");
+            }
+        }
+        
+        room.setMainImage(request.getMainImage());
+        room.setCancellationPolicy(request.getCancellationPolicy());
+    }
 
-            JwtResponse response = new JwtResponse(
-                token,
-                user.getId(),
-                user.getUsername(),
-                user.getRealName(),
-                user.getPhone(),
-                user.getRole().name()
-            );
-
-            return ApiResponse.success("登录成功", response);
-        } catch (Exception e) {
-            return ApiResponse.error("用户名或密码错误");
+    private void initializeCalendar(Room room) {
+        LocalDate today = LocalDate.now();
+        LocalDate endDate = today.plusMonths(6);
+        
+        for (LocalDate date = today; !date.isAfter(endDate); date = date.plusDays(1)) {
+            RoomCalendar calendar = new RoomCalendar();
+            calendar.setRoomId(room.getId());
+            calendar.setDate(date);
+            calendar.setPrice(room.getPrice());
+            calendar.setAvailable(true);
+            calendar.setBooked(false);
+            roomCalendarRepository.save(calendar);
         }
     }
 
-    public ApiResponse getCurrentUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || authentication.getPrincipal().equals("anonymousUser")) {
-            return ApiResponse.error("未登录");
+    private RoomDTO convertToDTO(Room room) {
+        RoomDTO dto = new RoomDTO();
+        dto.setId(room.getId());
+        dto.setHostId(room.getHostId());
+        dto.setName(room.getName());
+        dto.setDescription(room.getDescription());
+        dto.setPrice(room.getPrice());
+        dto.setOriginalPrice(room.getOriginalPrice());
+        dto.setMaxGuests(room.getMaxGuests());
+        dto.setBedCount(room.getBedCount());
+        dto.setBathroomCount(room.getBathroomCount());
+        dto.setArea(room.getArea());
+        dto.setFloor(room.getFloor());
+        dto.setAddress(room.getAddress());
+        dto.setCity(room.getCity());
+        dto.setMainImage(room.getMainImage());
+        dto.setStatus(room.getStatus());
+        dto.setCancellationPolicy(room.getCancellationPolicy());
+        
+        if (room.getCheckInTime() != null) {
+            dto.setCheckInTime(room.getCheckInTime().toString());
         }
-        String username = authentication.getName();
-        User user = userRepository.findByUsername(username).orElse(null);
-        if (user == null) {
-            return ApiResponse.error("用户不存在");
+        if (room.getCheckOutTime() != null) {
+            dto.setCheckOutTime(room.getCheckOutTime().toString());
         }
-        return ApiResponse.success(convertToDTO(user));
-    }
-
-    public User getCurrentUserEntity() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || authentication.getPrincipal().equals("anonymousUser")) {
-            return null;
+        
+        if (room.getAmenities() != null) {
+            try {
+                dto.setAmenities(objectMapper.readValue(room.getAmenities(), new TypeReference<List<String>>() {}));
+            } catch (Exception e) {
+                dto.setAmenities(new ArrayList<>());
+            }
+        } else {
+            dto.setAmenities(new ArrayList<>());
         }
-        String username = authentication.getName();
-        return userRepository.findByUsername(username).orElse(null);
-    }
-
-    private UserDTO convertToDTO(User user) {
-        UserDTO dto = new UserDTO();
-        dto.setId(user.getId());
-        dto.setUsername(user.getUsername());
-        dto.setRealName(user.getRealName());
-        dto.setPhone(user.getPhone());
-        dto.setEmail(user.getEmail());
-        dto.setRole(user.getRole().name());
-        dto.setAvatar(user.getAvatar());
+        
+        if (room.getImages() != null) {
+            try {
+                dto.setImages(objectMapper.readValue(room.getImages(), new TypeReference<List<String>>() {}));
+            } catch (Exception e) {
+                dto.setImages(new ArrayList<>());
+            }
+        } else {
+            dto.setImages(new ArrayList<>());
+        }
+        
+        userRepository.findById(room.getHostId()).ifPresent(host -> {
+            dto.setHostName(host.getRealName());
+        });
+        
         return dto;
     }
 }

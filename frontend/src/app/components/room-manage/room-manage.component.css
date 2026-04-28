@@ -1,0 +1,166 @@
+<div class="room-manage-container">
+  <div class="container">
+    <div class="page-header">
+      <div class="header-left">
+        <h1 class="page-title">房型管理</h1>
+        <p class="page-subtitle">管理您发布的所有房源</p>
+      </div>
+      <div class="header-right">
+        <button class="btn-primary" (click)="addRoom()">
+          + 发布新房型
+        </button>
+      </div>
+    </div>
+
+    <!-- Add/Edit Form -->
+    <div *ngIf="showForm" class="form-section">
+      <div class="form-header">
+        <h2 class="form-title">{{ isEdit ? '编辑房型' : '发布新房型' }}</h2>
+        <button class="btn-close" (click)="cancelForm()">×</button>
+      </div>
+
+      <form [formGroup]="roomForm" (ngSubmit)="onSubmit()" class="room-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">房型名称 *</label>
+            <input type="text" formControlName="name" class="form-input" placeholder="请输入房型名称">
+          </div>
+          <div class="form-group">
+            <label class="form-label">城市 *</label>
+            <input type="text" formControlName="city" class="form-input" placeholder="如：北京、上海">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">详细地址 *</label>
+          <input type="text" formControlName="address" class="form-input" placeholder="请输入详细地址">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">房型描述</label>
+          <textarea formControlName="description" class="form-textarea" rows="4" placeholder="请描述您的房源特色"></textarea>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">价格（元/晚）*</label>
+            <input type="number" formControlName="price" class="form-input" min="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">原价（选填）</label>
+            <input type="number" formControlName="originalPrice" class="form-input" min="0">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">最大入住人数 *</label>
+            <input type="number" formControlName="maxGuests" class="form-input" min="1">
+          </div>
+          <div class="form-group">
+            <label class="form-label">床位数</label>
+            <input type="number" formControlName="bedCount" class="form-input" min="1">
+          </div>
+          <div class="form-group">
+            <label class="form-label">卫生间数</label>
+            <input type="number" formControlName="bathroomCount" class="form-input" min="1">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">面积（平方米）</label>
+            <input type="number" formControlName="area" class="form-input" min="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">楼层</label>
+            <input type="text" formControlName="floor" class="form-input" placeholder="如：3层">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">封面图片URL</label>
+          <input type="text" formControlName="mainImage" class="form-input" placeholder="请输入图片链接">
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn-outline" (click)="cancelForm()">
+            取消
+          </button>
+          <button type="submit" 
+                  [disabled]="roomForm.invalid"
+                  class="btn-primary">
+            {{ isEdit ? '保存修改' : '发布房型' }}
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Rooms List -->
+    <div class="rooms-section">
+      <div *ngIf="loading" class="loading-container">
+        <div class="loading-spinner"></div>
+        <p>加载中...</p>
+      </div>
+
+      <div *ngIf="!loading && rooms.length === 0" class="empty-state">
+        <div class="empty-icon">🏠</div>
+        <p>您还没有发布任何房型</p>
+        <button class="btn-primary" (click)="addRoom()">
+          立即发布
+        </button>
+      </div>
+
+      <div *ngIf="!loading && rooms.length > 0" class="rooms-list">
+        <div *ngFor="let room of rooms" class="room-item">
+          <div class="room-info">
+            <img [src]="room.mainImage || 'assets/default-room.jpg'" 
+                 [alt]="room.name"
+                 class="room-image"
+                 (error)="$event.target.src = 'assets/default-room.jpg'">
+            <div class="room-details">
+              <div class="room-header">
+                <h3 class="room-name">{{ room.name }}</h3>
+                <span class="room-status" [class]="getStatusClass(room.status)">
+                  {{ getStatusText(room.status) }}
+                </span>
+              </div>
+              <p class="room-location">📍 {{ room.city }} · {{ room.address | slice:0:30 }}</p>
+              <div class="room-features">
+                <span>💰 ¥{{ room.price }}/晚</span>
+                <span>👥 可住{{ room.maxGuests }}人</span>
+                <span>🛏️ {{ room.bedCount }}床</span>
+                <span>🛁 {{ room.bathroomCount }}卫</span>
+              </div>
+            </div>
+          </div>
+          <div class="room-actions">
+            <button class="btn-action btn-edit" (click)="editRoom(room)">
+              编辑
+            </button>
+            <button class="btn-action" 
+                    [class.btn-activate]="room.status !== 'ACTIVE'"
+                    (click)="toggleStatus(room)">
+              {{ room.status === 'ACTIVE' ? '下架' : '上架' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pagination -->
+      <div *ngIf="totalPages > 1" class="pagination">
+        <button class="page-btn" 
+                [disabled]="page === 0"
+                (click)="goToPage(page - 1)">
+          ← 上一页
+        </button>
+        <span class="page-info">第 {{ page + 1 }} 页 / 共 {{ totalPages }} 页</span>
+        <button class="page-btn" 
+                [disabled]="page >= totalPages - 1"
+                (click)="goToPage(page + 1)">
+          下一页 →
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

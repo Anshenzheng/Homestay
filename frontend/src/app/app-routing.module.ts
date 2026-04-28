@@ -1,12 +1,8 @@
 import { NgModule } from '@angular/core';
-import { BrowserModule } from '@angular/platform-browser';
-import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
-import { HttpClientModule, HTTP_INTERCEPTORS } from '@angular/common/http';
-import { ReactiveFormsModule, FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { RouterModule, Routes } from '@angular/router';
+import { AuthGuard } from './guards/auth.guard';
+import { HostGuard } from './guards/host.guard';
 
-import { AppComponent } from './app.component';
-import { NavbarComponent } from './components/navbar/navbar.component';
 import { HomeComponent } from './components/home/home.component';
 import { LoginComponent } from './components/login/login.component';
 import { RegisterComponent } from './components/register/register.component';
@@ -19,45 +15,39 @@ import { RoomManageComponent } from './components/room-manage/room-manage.compon
 import { OrderManageComponent } from './components/order-manage/order-manage.component';
 import { CalendarManageComponent } from './components/calendar-manage/calendar-manage.component';
 
-import { AuthInterceptor } from './interceptors/auth.interceptor';
-import { AuthGuard } from './guards/auth.guard';
-import { HostGuard } from './guards/host.guard';
-
-import { AppRoutingModule } from './app-routing.module';
+const routes: Routes = [
+  { path: '', component: HomeComponent },
+  { path: 'login', component: LoginComponent },
+  { path: 'register', component: RegisterComponent },
+  { path: 'rooms', component: RoomListComponent },
+  { path: 'rooms/:id', component: RoomDetailComponent },
+  { path: 'booking', component: BookingComponent, canActivate: [AuthGuard] },
+  { path: 'orders', component: OrdersComponent, canActivate: [AuthGuard] },
+  { 
+    path: 'host/dashboard', 
+    component: HostDashboardComponent, 
+    canActivate: [AuthGuard, HostGuard] 
+  },
+  { 
+    path: 'host/rooms', 
+    component: RoomManageComponent, 
+    canActivate: [AuthGuard, HostGuard] 
+  },
+  { 
+    path: 'host/orders', 
+    component: OrderManageComponent, 
+    canActivate: [AuthGuard, HostGuard] 
+  },
+  { 
+    path: 'host/calendar', 
+    component: CalendarManageComponent, 
+    canActivate: [AuthGuard, HostGuard] 
+  },
+  { path: '**', redirectTo: '' }
+];
 
 @NgModule({
-  declarations: [
-    AppComponent,
-    NavbarComponent,
-    HomeComponent,
-    LoginComponent,
-    RegisterComponent,
-    RoomListComponent,
-    RoomDetailComponent,
-    BookingComponent,
-    OrdersComponent,
-    HostDashboardComponent,
-    RoomManageComponent,
-    OrderManageComponent,
-    CalendarManageComponent
-  ],
-  imports: [
-    BrowserModule,
-    BrowserAnimationsModule,
-    HttpClientModule,
-    ReactiveFormsModule,
-    FormsModule,
-    AppRoutingModule
-  ],
-  providers: [
-    {
-      provide: HTTP_INTERCEPTORS,
-      useClass: AuthInterceptor,
-      multi: true
-    },
-    AuthGuard,
-    HostGuard
-  ],
-  bootstrap: [AppComponent]
+  imports: [RouterModule.forRoot(routes)],
+  exports: [RouterModule]
 })
-export class AppModule { }
+export class AppRoutingModule { }

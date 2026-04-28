@@ -1,0 +1,116 @@
+<div class="order-manage-container">
+  <div class="container">
+    <div class="page-header">
+      <h1 class="page-title">订单管理</h1>
+      <p class="page-subtitle">管理所有预订订单</p>
+    </div>
+
+    <!-- Filter -->
+    <div class="filter-section">
+      <select [(ngModel)]="selectedStatus" (change)="onStatusChange()" class="filter-select">
+        <option *ngFor="let option of statusOptions" [value]="option.value">
+          {{ option.label }}
+        </option>
+      </select>
+    </div>
+
+    <!-- Loading -->
+    <div *ngIf="loading" class="loading-container">
+      <div class="loading-spinner"></div>
+      <p>加载中...</p>
+    </div>
+
+    <!-- Empty State -->
+    <div *ngIf="!loading && orders.length === 0" class="empty-state">
+      <div class="empty-icon">📋</div>
+      <p>暂无订单</p>
+    </div>
+
+    <!-- Orders List -->
+    <div *ngIf="!loading && orders.length > 0" class="orders-list">
+      <div *ngFor="let order of orders" class="order-card">
+        <div class="order-header">
+          <div class="order-info">
+            <span class="order-no">订单号: {{ order.orderNo }}</span>
+            <span class="order-status" [class]="getStatusClass(order.status)">
+              {{ getStatusText(order.status) }}
+            </span>
+          </div>
+          <div class="order-date">
+            下单时间: {{ order.createdAt | date:'yyyy-MM-dd HH:mm' }}
+          </div>
+        </div>
+
+        <div class="order-body">
+          <div class="room-info">
+            <img [src]="order.roomImage || 'assets/default-room.jpg'" 
+                 [alt]="order.roomName"
+                 class="room-image"
+                 (error)="$event.target.src = 'assets/default-room.jpg'">
+            <div class="room-details">
+              <h3 class="room-name">{{ order.roomName }}</h3>
+              <div class="room-dates">
+                <span class="date-icon">📅</span>
+                <span>{{ order.checkInDate }} 至 {{ order.checkOutDate }}</span>
+                <span class="nights">({{ order.nights }}晚)</span>
+              </div>
+              <div class="guest-info">
+                <span>入住人: {{ order.guestName }}</span>
+                <span>联系电话: {{ order.guestPhone }}</span>
+                <span>入住人数: {{ order.guestCount }}人</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="order-price">
+            <div class="price-label">订单总价</div>
+            <div class="price-value">¥{{ order.totalPrice }}</div>
+            <div class="price-unit">¥{{ order.dailyPrice }}/晚 × {{ order.nights }}晚</div>
+          </div>
+        </div>
+
+        <div *ngIf="order.status === 'PENDING' || order.status === 'CONFIRMED' || order.status === 'CHECKED_IN'" class="order-actions">
+          <button *ngIf="canConfirm(order)" 
+                  class="btn-action btn-confirm" 
+                  (click)="confirmOrder(order)">
+            确认订单
+          </button>
+          <button *ngIf="canCheckIn(order)" 
+                  class="btn-action btn-checkin" 
+                  (click)="checkInOrder(order)">
+            标记入住
+          </button>
+          <button *ngIf="canComplete(order)" 
+                  class="btn-action btn-complete" 
+                  (click)="completeOrder(order)">
+            标记完成
+          </button>
+          <button *ngIf="order.status !== 'CANCELLED' && order.status !== 'COMPLETED'"
+                  class="btn-action btn-cancel" 
+                  (click)="cancelOrder(order)">
+            取消订单
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pagination -->
+    <div *ngIf="totalPages > 1" class="pagination">
+      <button class="page-btn" 
+              [disabled]="page === 0"
+              (click)="goToPage(page - 1)">
+        ← 上一页
+      </button>
+      <span class="page-info">第 {{ page + 1 }} 页 / 共 {{ totalPages }} 页</span>
+      <button class="page-btn" 
+              [disabled]="page >= totalPages - 1"
+              (click)="goToPage(page + 1)">
+        下一页 →
+      </button>
+    </div>
+
+    <div *ngIf="totalElements > 0" class="result-info">
+      共 {{ totalElements }} 条订单
+    </div>
+  </div>
+</div>

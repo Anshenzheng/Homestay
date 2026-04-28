@@ -1,0 +1,114 @@
+<div class="home-container">
+  <!-- Hero Section -->
+  <section class="hero-section">
+    <div class="hero-content">
+      <h1 class="hero-title">
+        <span class="hero-icon">🏠</span>
+        温馨民宿，家的感觉
+      </h1>
+      <p class="hero-subtitle">
+        发现全国各地的特色民宿，享受舒适自在的旅行体验
+      </p>
+      <button class="btn-primary btn-large" (click)="browseAll()">
+        开始探索 →
+      </button>
+    </div>
+    <div class="hero-decoration">
+      <div class="deco-circle deco-1"></div>
+      <div class="deco-circle deco-2"></div>
+      <div class="deco-circle deco-3"></div>
+    </div>
+  </section>
+
+  <!-- Features Section -->
+  <section class="features-section">
+    <div class="container">
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon">🔒</div>
+          <h3 class="feature-title">安全可靠</h3>
+          <p class="feature-desc">实名认证房东，房源信息真实可靠</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">💎</div>
+          <h3 class="feature-title">优质房源</h3>
+          <p class="feature-desc">精心筛选的特色民宿，舒适温馨</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">⭐</div>
+          <h3 class="feature-title">贴心服务</h3>
+          <p class="feature-desc">房东热情好客，提供周到的入住服务</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Featured Rooms Section -->
+  <section class="featured-section">
+    <div class="container">
+      <div class="section-header">
+        <h2 class="section-title">精选房源</h2>
+        <p class="section-subtitle">为您推荐的优质民宿</p>
+      </div>
+
+      <div *ngIf="loading" class="loading-container">
+        <div class="loading-spinner"></div>
+        <p>加载中...</p>
+      </div>
+
+      <div *ngIf="!loading && featuredRooms.length === 0" class="empty-state">
+        <div class="empty-icon">🏡</div>
+        <p>暂无房源，敬请期待</p>
+      </div>
+
+      <div *ngIf="!loading && featuredRooms.length > 0" class="rooms-grid">
+        <div *ngFor="let room of featuredRooms" 
+             class="room-card" 
+             (click)="viewRoom(room.id)">
+          <div class="room-image">
+            <img [src]="room.mainImage || 'assets/default-room.jpg'" 
+                 [alt]="room.name"
+                 (error)="$event.target.src = 'assets/default-room.jpg'">
+            <div class="room-price">
+              <span class="price-value">¥{{ room.price }}</span>
+              <span class="price-unit">/晚</span>
+            </div>
+          </div>
+          <div class="room-info">
+            <h3 class="room-name">{{ room.name }}</h3>
+            <p class="room-location">
+              <span class="location-icon">📍</span>
+              {{ room.city }} · {{ room.address | slice:0:20 }}...
+            </p>
+            <div class="room-features">
+              <span class="feature-tag">🛏️ {{ room.bedCount }}床</span>
+              <span class="feature-tag">🛁 {{ room.bathroomCount }}卫</span>
+              <span class="feature-tag">👥 可住{{ room.maxGuests }}人</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-footer" *ngIf="featuredRooms.length > 0">
+        <button class="btn-outline btn-large" (click)="browseAll()">
+          查看全部房源 →
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA Section -->
+  <section class="cta-section">
+    <div class="container">
+      <div class="cta-content">
+        <h2 class="cta-title">成为房东，分享您的空间</h2>
+        <p class="cta-subtitle">注册成为民宿运营人员，发布您的房源，开启额外收入</p>
+        <button class="btn-secondary btn-large" 
+                [routerLink]="['/register']" 
+                [queryParams]="{ role: 'HOST' }">
+          立即成为房东
+        </button>
+      </div>
+    </div>
+  </section>
+</div>

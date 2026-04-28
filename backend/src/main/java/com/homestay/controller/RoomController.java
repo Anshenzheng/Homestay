@@ -8,25 +8,45 @@ import org.springframework.web.bind.annotation.*;
 import javax.validation.Valid;
 
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping("/api/rooms")
 @CrossOrigin(origins = "*")
-public class AuthController {
+public class RoomController {
 
     @Autowired
-    private UserService userService;
+    private RoomService roomService;
 
-    @PostMapping("/register")
-    public ApiResponse register(@Valid @RequestBody RegisterRequest request) {
-        return userService.register(request);
+    @GetMapping
+    public ApiResponse<PageResult<RoomDTO>> getPublicRooms(
+            @RequestParam(required = false) String city,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return roomService.getPublicRooms(city, page, size);
     }
 
-    @PostMapping("/login")
-    public ApiResponse login(@Valid @RequestBody LoginRequest request) {
-        return userService.login(request);
+    @GetMapping("/{id}")
+    public ApiResponse<RoomDTO> getRoomById(@PathVariable Long id) {
+        return roomService.getRoomById(id);
     }
 
-    @GetMapping("/me")
-    public ApiResponse getCurrentUser() {
-        return userService.getCurrentUser();
+    @GetMapping("/my")
+    public ApiResponse<PageResult<RoomDTO>> getMyRooms(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return roomService.getMyRooms(page, size);
+    }
+
+    @PostMapping
+    public ApiResponse<RoomDTO> createRoom(@Valid @RequestBody RoomRequest request) {
+        return roomService.createRoom(request);
+    }
+
+    @PutMapping("/{id}")
+    public ApiResponse<RoomDTO> updateRoom(@PathVariable Long id, @Valid @RequestBody RoomRequest request) {
+        return roomService.updateRoom(id, request);
+    }
+
+    @PutMapping("/{id}/toggle-status")
+    public ApiResponse<Void> toggleRoomStatus(@PathVariable Long id) {
+        return roomService.toggleRoomStatus(id);
     }
 }
